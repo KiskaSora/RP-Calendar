@@ -8,7 +8,7 @@ import { scanChat, parseDate, parseTime, formatDate, formatTime, detectDecor } f
 const MODULE = 'sora_rp_calendar';
 const PANEL_ID = 'sora_rp_calendar';
 const SETTINGS_ID = 'sora_rp_calendar_settings';
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 
 const MODES = ['compact', 'standard', 'expanded'];
 const MODE_LABELS = { compact: 'Компактный', standard: 'Стандартный', expanded: 'Раскрытый' };
@@ -216,7 +216,7 @@ function compose(s) {
         flowers: !!s.flowers,
         adaptive: !!s.adaptiveDecor,
         artTheme: s.artTheme,
-        showIcons: s.mode === 'expanded' || !!s.collapsedIcons,
+        showIcons: !!s.collapsedIcons,
         decor: detectDecor(date, time, weather),
     };
 }
@@ -230,55 +230,42 @@ function template(vm, d) {
     const timeIcon = !vm.showIcons ? '' : vm.flowers ? ornament(vm.artTheme, d.b) : ICON.clock;
 
     const modeTitle = `Режим: ${MODE_LABELS[vm.mode]} — нажмите, чтобы переключить`;
-    const buttons =
-        `<div class="sora-btns">` +
-        `<button type="button" class="sora-btn" data-act="mode" title="${esc(modeTitle)}" aria-label="${esc(modeTitle)}">${ICON.chevron}</button>` +
-        (vm.mode === 'expanded'
-            ? `<button type="button" class="sora-btn" data-act="refresh" title="Обновить" aria-label="Обновить">${ICON.refresh}</button>`
-            : '') +
-        `</div>`;
-
-    let main;
+    const toggle = `<button type="button" class="sora-btn" data-act="mode" title="${esc(modeTitle)}" aria-label="${esc(modeTitle)}" aria-expanded="${vm.mode !== 'compact'}">${ICON.chevron}</button>`;
+    const refreshButton = `<button type="button" class="sora-btn" data-act="refresh" title="Обновить" aria-label="Обновить">${ICON.refresh}</button>`;
+    let header;
+    let body = '';
     if (vm.empty) {
-        main = `<div class="sora-row sora-empty"><span class="sora-item">${vm.showIcons ? ICON.cal : ''}<span class="sora-txt">Игровое время не найдено</span></span></div>`;
+        header = `<div class="sora-row sora-empty"><span class="sora-item">${vm.showIcons ? ICON.cal : ''}<span class="sora-txt">Игровое время не найдено</span></span></div>`;
     } else {
         const items = [];
         if (vm.dateText) items.push(`<span class="sora-item sora-date">${dateIcon}<span class="sora-txt">${esc(vm.dateText)}</span></span>`);
         if (vm.timeText) items.push(`<span class="sora-item sora-time">${timeIcon}<span class="sora-txt">${esc(vm.timeText)}</span></span>`);
-        main = `<div class="sora-row sora-row-main">${items.join('')}${vm.manual ? `<span class="sora-manual" title="Ручные значения">${ICON.pencil}</span>` : ''}</div>`;
-
+        header = `<div class="sora-row sora-row-main">${items.join('')}${vm.manual ? `<span class="sora-manual" title="Ручные значения">${ICON.pencil}</span>` : ''}</div>`;
         if (vm.mode !== 'compact' && vm.place) {
-            main += `<div class="sora-row sora-row-place" title="${esc(vm.place)}"><span class="sora-item sora-place">${ICON.pin}<span class="sora-txt">${esc(vm.place)}</span></span></div>`;
-        }
-        if (vm.mode === 'expanded') {
-            let extra = '';
-            if (vm.weather) extra += `<div class="sora-row sora-row-weather"><span class="sora-item">${ICON.cloud}<span class="sora-txt">${esc(vm.weather)}</span></span></div>`;
-            if (vm.raw) extra += `<details class="sora-source"><summary>Источник</summary><div class="sora-raw">${esc(vm.raw)}</div></details>`;
-            if (extra) main += `<div class="sora-extra">${extra}</div>`;
+            body += `<div class="sora-row sora-row-place" title="${esc(vm.place)}"><span class="sora-item sora-place">${ICON.pin}<span class="sora-txt">${esc(vm.place)}</span></span></div>`;
         }
     }
-
-    return `<div class="sora-main">${main}</div>${buttons}`;
+    if (vm.mode === 'expanded') {
+        let extra = '';
+        if (vm.weather) extra += `<div class="sora-row sora-row-weather"><span class="sora-item">${ICON.cloud}<span class="sora-txt">${esc(vm.weather)}</span></span></div>`;
+        if (vm.raw) extra += `<details class="sora-source"><summary>Источник</summary><div class="sora-raw">${esc(vm.raw)}</div></details>`;
+        body += `<div class="sora-extra"><div class="sora-extra-content">${extra}</div>${refreshButton}</div>`;
+    }
+    return `<div class="sora-head">${header}${toggle}</div>${body ? `<div class="sora-body">${body}</div>` : ''}`;
 }
 
 function onPanelClick(e) {
     const b = e.target.closest('[data-act]');
-    if (!b) {
-        if (getSettings().mode === 'expanded') return;
-        e.preventDefault();
-        e.stopPropagation();
-        cycleMode();
-        return;
-    }
+    if (!b && !e.target.closest('.sora-head')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (b.dataset.act === 'mode') cycleMode();
+    if (!b || b.dataset.act === 'mode') cycleMode();
     else if (b.dataset.act === 'refresh') forceRefresh();
 }
 
-// Не отбирать фокус у поля ввода (клавиатура на телефоне остаётся открытой).
+// Не отбирать фокус у поля ввода; источник остаётся интерактивным.
 function onPanelPointerDown(e) {
-    if (e.target.closest('[data-act]') || getSettings().mode !== 'expanded') e.preventDefault();
+    if (e.target.closest('[data-act], .sora-head')) e.preventDefault();
 }
 
 function createPanel() {
@@ -302,7 +289,7 @@ function mount() {
     const items = document.getElementById('nonQRFormItems');
     const knownIds = ['leftSendForm', 'send_textarea', 'rightSendForm'];
     // Integrated only for the known SendBar layout. Never move native controls.
-    const canIntegrate = s.collapsedStyle === 'integrated' && s.mode !== 'expanded'
+    const canIntegrate = s.collapsedStyle === 'integrated'
         && items && form.contains(items)
         && globalThis.CSS?.supports?.('selector(:has(> div))')
         && knownIds.every(id => document.getElementById(id)?.parentElement === items)
@@ -334,7 +321,6 @@ function render() {
     el.classList.toggle('sora-no-flowers', !vm.flowers);
     for (const m of MODES) el.classList.toggle('sora-mode-' + m, m === vm.mode);
     el.classList.toggle('sora-is-empty', vm.empty);
-    el.classList.toggle('sora-collapsed', vm.mode !== 'expanded');
     el.classList.toggle('sora-collapsed-divider', !!s.collapsedDivider);
     el.style.setProperty('--sora-collapsed-font', `${s.collapsedFontSize}px`);
     const dc = decorFor(vm.decor, vm.adaptive);
@@ -344,8 +330,6 @@ function render() {
     const setVar = (name, val) => (val ? el.style.setProperty(name, val) : el.style.removeProperty(name));
     setVar('--sora-c-text', s.textColor);
     setVar('--sora-c-border', s.borderColor);
-    setVar('--sora-c-bg', s.bgColor);
-    el.style.setProperty('--sora-op', `${Math.min(100, Math.max(0, Number(s.bgOpacity) || 0))}%`);
 
     const sig = JSON.stringify(vm);
     if (el.dataset.sig !== sig) {
@@ -499,7 +483,7 @@ function buildSettingsUI() {
             </div>
 
             <div class="sora-set-row">
-                <label for="sora_set_collapsed_style">Стиль свёрнутой панели</label>
+                <label for="sora_set_collapsed_style">Стиль календаря</label>
                 <select id="sora_set_collapsed_style" class="text_pole">
                     <option value="minimal">Minimal — компактная строка</option>
                     <option value="integrated">Integrated — внутри SendBar</option>
@@ -517,16 +501,10 @@ function buildSettingsUI() {
                 <input type="checkbox" id="sora_set_collapsed_icons">
                 <span>Иконки сезона и времени суток</span>
             </label>
-            <small class="sora-set-note">Настройки выше применяются только к компактному и стандартному режимам. Integrated при несовместимой разметке использует Minimal.</small>
+            <small class="sora-set-note">Оформление одинаково во всех режимах. Integrated при несовместимой разметке использует Minimal.</small>
 
             ${colorRow('sora_set_text', 'Цвет текста')}
-            ${colorRow('sora_set_border', 'Цвет рамки')}
-            ${colorRow('sora_set_bg', 'Цвет фона')}
-
-            <div class="sora-set-row">
-                <label for="sora_set_op">Прозрачность фона: <span id="sora_set_op_val"></span></label>
-                <input type="range" id="sora_set_op" min="0" max="100" step="5">
-            </div>
+            ${colorRow('sora_set_border', 'Цвет разделителя и иконок')}
 
             <div class="sora-set-row">
                 <label for="sora_set_art">Оформление узоров</label>
@@ -536,7 +514,7 @@ function buildSettingsUI() {
             </div>
             <label class="checkbox_label" for="sora_set_flowers">
                 <input type="checkbox" id="sora_set_flowers">
-                <span>Декор (узоры по краям)</span>
+                <span>Декоративные сезонные PNG</span>
             </label>
             <label class="checkbox_label" for="sora_set_adaptive">
                 <input type="checkbox" id="sora_set_adaptive">
@@ -606,7 +584,7 @@ function wireSettingsUI() {
             changed();
         });
     }
-    for (const [id, key] of [['sora_set_text', 'textColor'], ['sora_set_border', 'borderColor'], ['sora_set_bg', 'bgColor']]) {
+    for (const [id, key] of [['sora_set_text', 'textColor'], ['sora_set_border', 'borderColor']]) {
         $id(id).addEventListener('input', (e) => {
             s()[key] = e.target.value;
             e.target.dataset.custom = '1';
@@ -615,17 +593,12 @@ function wireSettingsUI() {
     }
     wrap().querySelectorAll('[data-reset]').forEach((btn) =>
         btn.addEventListener('click', () => {
-            const map = { sora_set_text: 'textColor', sora_set_border: 'borderColor', sora_set_bg: 'bgColor' };
+            const map = { sora_set_text: 'textColor', sora_set_border: 'borderColor' };
             s()[map[btn.dataset.reset]] = '';
             changed();
             syncSettingsUI();
         }),
     );
-    $id('sora_set_op').addEventListener('input', (e) => {
-        s().bgOpacity = Number(e.target.value);
-        $id('sora_set_op_val').textContent = e.target.value + '%';
-        changed();
-    });
     $id('sora_set_art').addEventListener('change', (e) => {
         s().artTheme = e.target.value;
         changed();
@@ -679,9 +652,7 @@ function syncSettingsUI() {
     $id('sora_set_art').value = s.artTheme;
     $id('sora_set_flowers').checked = !!s.flowers;
     $id('sora_set_adaptive').checked = !!s.adaptiveDecor;
-    $id('sora_set_op').value = s.bgOpacity;
-    $id('sora_set_op_val').textContent = s.bgOpacity + '%';
-    for (const [id, key] of [['sora_set_text', 'textColor'], ['sora_set_border', 'borderColor'], ['sora_set_bg', 'bgColor']]) {
+    for (const [id, key] of [['sora_set_text', 'textColor'], ['sora_set_border', 'borderColor']]) {
         const input = $id(id);
         if (s[key] && /^#[0-9a-f]{6}$/i.test(s[key])) input.value = s[key];
         input.classList.toggle('sora-auto', !s[key]);
