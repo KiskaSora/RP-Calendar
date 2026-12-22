@@ -363,3 +363,112 @@
 #sora_rp_calendar.sora-mode-compact .sora-btns { inset-block: 0; right: 1px; }
 #sora_rp_calendar .sora-source { text-align: start; }
 #sora_rp_calendar .sora-source summary { cursor: pointer; opacity: .75; }
+
+
+/* ---------- v1.2: компактная строка без отдельной плашки ---------- */
+#sora_rp_calendar.sora-cal.sora-collapsed {
+    order: 24;
+    width: 100%;
+    max-width: 100%;
+    min-height: 24px;
+    margin: 0;
+    padding: 1px 6px;
+    gap: 3px;
+    justify-content: space-between;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    font-family: var(--mainFontFamily, inherit);
+    font-size: var(--sora-collapsed-font, 12px);
+    line-height: 1.2;
+    text-align: start;
+    cursor: pointer;
+}
+#sora_rp_calendar.sora-cal.sora-collapsed.sora-collapsed-divider {
+    border-bottom: 1px solid var(--sora-border);
+    border-bottom-color: color-mix(in srgb, var(--sora-border) 55%, transparent);
+}
+#sora_rp_calendar.sora-collapsed::before { content: none; }
+#sora_rp_calendar.sora-collapsed .sora-main {
+    align-items: stretch;
+    gap: 1px;
+}
+#sora_rp_calendar.sora-collapsed .sora-row {
+    width: 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 4px;
+}
+#sora_rp_calendar.sora-collapsed .sora-row-main img {
+    width: 1.35em;
+    height: 1.35em;
+    max-width: 19px;
+    max-height: 19px;
+}
+#sora_rp_calendar.sora-collapsed .sora-item { gap: 3px; }
+#sora_rp_calendar.sora-collapsed .sora-date { min-width: 0; }
+#sora_rp_calendar.sora-collapsed .sora-time {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+}
+#sora_rp_calendar.sora-collapsed .sora-row-place {
+    justify-content: flex-start;
+    padding-inline-start: 1px;
+}
+#sora_rp_calendar.sora-collapsed .sora-row-place .sora-txt { max-width: none; }
+#sora_rp_calendar.sora-collapsed .sora-btns {
+    position: static;
+    flex: 0 0 auto;
+    inset: auto;
+    flex-direction: row;
+}
+#sora_rp_calendar.sora-collapsed .sora-btn {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+}
+#sora_rp_calendar.sora-collapsed .sora-btn .sora-ic { width: 13px; height: 13px; }
+#sora_rp_calendar.sora-collapsed .sora-chev { transform: rotate(90deg); }
+
+/* Integrated: native controls remain in the original DOM, only grid placement changes.
+   The :has guard restores the original layout automatically on expand/disable. */
+#nonQRFormItems:has(> #sora_rp_calendar.sora-integrated.sora-collapsed:not(.sora-hidden)) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    row-gap: 0;
+}
+#nonQRFormItems:has(> #sora_rp_calendar.sora-integrated.sora-collapsed:not(.sora-hidden)) > #leftSendForm {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    max-width: 42vw;
+}
+#nonQRFormItems:has(> #sora_rp_calendar.sora-integrated.sora-collapsed:not(.sora-hidden)) > #sora_rp_calendar {
+    grid-column: 2 / 4;
+    grid-row: 1;
+    min-width: 0;
+    align-self: stretch;
+}
+#nonQRFormItems:has(> #sora_rp_calendar.sora-integrated.sora-collapsed:not(.sora-hidden)) > #send_textarea {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+#nonQRFormItems:has(> #sora_rp_calendar.sora-integrated.sora-collapsed:not(.sora-hidden)) > #rightSendForm {
+    grid-column: 3;
+    grid-row: 2;
+}
+#nonQRFormItems:has(> #sora_rp_calendar.sora-integrated.sora-collapsed.sora-collapsed-divider:not(.sora-hidden)) > #leftSendForm {
+    align-self: stretch;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, transparent);
+    border-bottom-color: color-mix(in srgb, var(--SmartThemeBorderColor, transparent) 55%, transparent);
+}
