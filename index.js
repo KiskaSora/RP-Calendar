@@ -8,7 +8,7 @@ import { scanChat, parseDate, parseTime, formatDate, formatTime, detectDecor } f
 const MODULE = 'sora_rp_calendar';
 const PANEL_ID = 'sora_rp_calendar';
 const SETTINGS_ID = 'sora_rp_calendar_settings';
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 
 const MODES = ['compact', 'standard', 'expanded'];
 const MODE_LABELS = { compact: 'Компактный', standard: 'Стандартный', expanded: 'Раскрытый' };
@@ -23,6 +23,10 @@ const DEFAULTS = Object.freeze({
     flowers: true,
     adaptiveDecor: true,
     artTheme: 'engraving',
+    collapsedStyle: 'minimal',
+    collapsedFontSize: 12,
+    collapsedDivider: true,
+    collapsedIcons: true,
     manual: {},
 });
 
@@ -87,6 +91,9 @@ function getSettings() {
     }
     if (!Object.hasOwn(ART_THEMES, s.artTheme)) s.artTheme = DEFAULTS.artTheme;
     if (!MODES.includes(s.mode)) s.mode = 'standard';
+    if (!['minimal', 'integrated'].includes(s.collapsedStyle)) s.collapsedStyle = DEFAULTS.collapsedStyle;
+    const fontSize = Number(s.collapsedFontSize);
+    s.collapsedFontSize = Number.isFinite(fontSize) ? Math.min(16, Math.max(10, Math.round(fontSize))) : DEFAULTS.collapsedFontSize;
     return s;
 }
 
@@ -209,6 +216,7 @@ function compose(s) {
         flowers: !!s.flowers,
         adaptive: !!s.adaptiveDecor,
         artTheme: s.artTheme,
+        showIcons: s.mode === 'expanded' || !!s.collapsedIcons,
         decor: detectDecor(date, time, weather),
     };
 }
@@ -218,8 +226,8 @@ function compose(s) {
 /* ------------------------------------------------------------------ */
 
 function template(vm, d) {
-    const dateIcon = vm.flowers ? ornament(vm.artTheme, d.a) : ICON.cal;
-    const timeIcon = vm.flowers ? ornament(vm.artTheme, d.b) : ICON.clock;
+    const dateIcon = !vm.showIcons ? '' : vm.flowers ? ornament(vm.artTheme, d.a) : ICON.cal;
+    const timeIcon = !vm.showIcons ? '' : vm.flowers ? ornament(vm.artTheme, d.b) : ICON.clock;
 
     const modeTitle = `Режим: ${MODE_LABELS[vm.mode]} — нажмите, чтобы переключить`;
     const buttons =
@@ -232,7 +240,7 @@ function template(vm, d) {
 
     let main;
     if (vm.empty) {
-        main = `<div class="sora-row sora-empty"><span class="sora-item">${ICON.cal}<span class="sora-txt">Игровое время не найдено</span></span></div>`;
+        main = `<div class="sora-row sora-empty"><span class="sora-item">${vm.showIcons ? ICON.cal : ''}<span class="sora-txt">Игровое время не найдено</span></span></div>`;
     } else {
         const items = [];
         if (vm.dateText) items.push(`<span class="sora-item sora-date">${dateIcon}<span class="sora-txt">${esc(vm.dateText)}</span></span>`);
@@ -255,7 +263,13 @@ function template(vm, d) {
 
 function onPanelClick(e) {
     const b = e.target.closest('[data-act]');
-    if (!b) return;
+    if (!b) {
+        if (getSettings().mode === 'expanded') return;
+        e.preventDefault();
+        e.stopPropagation();
+        cycleMode();
+        return;
+    }
     e.preventDefault();
     e.stopPropagation();
     if (b.dataset.act === 'mode') cycleMode();
@@ -264,7 +278,7 @@ function onPanelClick(e) {
 
 // Не отбирать фокус у поля ввода (клавиатура на телефоне остаётся открытой).
 function onPanelPointerDown(e) {
-    if (e.target.closest('[data-act]')) e.preventDefault();
+    if (e.target.closest('[data-act]') || getSettings().mode !== 'expanded') e.preventDefault();
 }
 
 function createPanel() {
@@ -284,11 +298,27 @@ function mount() {
     if (!form) return null;
     if (!panelEl) panelEl = document.getElementById(PANEL_ID) || createPanel();
 
-    const anchor = document.getElementById('nonQRFormItems') || document.getElementById('send_textarea')?.parentElement;
-    const parent = anchor && form.contains(anchor) ? anchor.parentElement : form;
+    const s = getSettings();
+    const items = document.getElementById('nonQRFormItems');
+    const knownIds = ['leftSendForm', 'send_textarea', 'rightSendForm'];
+    // Integrated only for the known SendBar layout. Never move native controls.
+    const canIntegrate = s.collapsedStyle === 'integrated' && s.mode !== 'expanded'
+        && items && form.contains(items)
+        && globalThis.CSS?.supports?.('selector(:has(> div))')
+        && knownIds.every(id => document.getElementById(id)?.parentElement === items)
+        && [...items.children].every(child => child === panelEl || knownIds.includes(child.id));
 
-    if (anchor && parent && panelEl.parentElement === parent && panelEl.nextElementSibling === anchor) return panelEl;
-    if (anchor && parent) parent.insertBefore(panelEl, anchor);
+    panelEl.classList.toggle('sora-integrated', !!canIntegrate);
+    if (canIntegrate) {
+        if (panelEl.parentElement !== items) items.append(panelEl);
+        return panelEl;
+    }
+
+    const candidate = items || document.getElementById('send_textarea')?.parentElement;
+    const anchor = candidate && candidate !== form && form.contains(candidate) ? candidate : null;
+    const parent = anchor?.parentElement || form;
+    if (anchor && panelEl.parentElement === parent && panelEl.nextElementSibling === anchor) return panelEl;
+    if (anchor) parent.insertBefore(panelEl, anchor);
     else if (panelEl.parentElement !== form) form.prepend(panelEl);
     return panelEl;
 }
@@ -304,6 +334,9 @@ function render() {
     el.classList.toggle('sora-no-flowers', !vm.flowers);
     for (const m of MODES) el.classList.toggle('sora-mode-' + m, m === vm.mode);
     el.classList.toggle('sora-is-empty', vm.empty);
+    el.classList.toggle('sora-collapsed', vm.mode !== 'expanded');
+    el.classList.toggle('sora-collapsed-divider', !!s.collapsedDivider);
+    el.style.setProperty('--sora-collapsed-font', `${s.collapsedFontSize}px`);
     const dc = decorFor(vm.decor, vm.adaptive);
     el.dataset.season = dc.season;
     el.dataset.dp = dc.dp;
@@ -465,6 +498,27 @@ function buildSettingsUI() {
                 </select>
             </div>
 
+            <div class="sora-set-row">
+                <label for="sora_set_collapsed_style">Стиль свёрнутой панели</label>
+                <select id="sora_set_collapsed_style" class="text_pole">
+                    <option value="minimal">Minimal — компактная строка</option>
+                    <option value="integrated">Integrated — внутри SendBar</option>
+                </select>
+            </div>
+            <div class="sora-set-row">
+                <label for="sora_set_collapsed_font">Размер текста: <span id="sora_set_collapsed_font_val"></span></label>
+                <input type="range" id="sora_set_collapsed_font" min="10" max="16" step="1">
+            </div>
+            <label class="checkbox_label" for="sora_set_collapsed_divider">
+                <input type="checkbox" id="sora_set_collapsed_divider">
+                <span>Тонкий разделитель</span>
+            </label>
+            <label class="checkbox_label" for="sora_set_collapsed_icons">
+                <input type="checkbox" id="sora_set_collapsed_icons">
+                <span>Иконки сезона и времени суток</span>
+            </label>
+            <small class="sora-set-note">Настройки выше применяются только к компактному и стандартному режимам. Integrated при несовместимой разметке использует Minimal.</small>
+
             ${colorRow('sora_set_text', 'Цвет текста')}
             ${colorRow('sora_set_border', 'Цвет рамки')}
             ${colorRow('sora_set_bg', 'Цвет фона')}
@@ -537,6 +591,21 @@ function wireSettingsUI() {
         s().mode = e.target.value;
         changed();
     });
+    $id('sora_set_collapsed_style').addEventListener('change', (e) => {
+        s().collapsedStyle = e.target.value;
+        changed();
+    });
+    $id('sora_set_collapsed_font').addEventListener('input', (e) => {
+        s().collapsedFontSize = Number(e.target.value);
+        $id('sora_set_collapsed_font_val').textContent = e.target.value + ' px';
+        changed();
+    });
+    for (const [id, key] of [['sora_set_collapsed_divider', 'collapsedDivider'], ['sora_set_collapsed_icons', 'collapsedIcons']]) {
+        $id(id).addEventListener('change', (e) => {
+            s()[key] = e.target.checked;
+            changed();
+        });
+    }
     for (const [id, key] of [['sora_set_text', 'textColor'], ['sora_set_border', 'borderColor'], ['sora_set_bg', 'bgColor']]) {
         $id(id).addEventListener('input', (e) => {
             s()[key] = e.target.value;
@@ -602,6 +671,11 @@ function syncSettingsUI() {
     const s = getSettings();
     $id('sora_set_enabled').checked = !!s.enabled;
     $id('sora_set_mode').value = s.mode;
+    $id('sora_set_collapsed_style').value = s.collapsedStyle;
+    $id('sora_set_collapsed_font').value = s.collapsedFontSize;
+    $id('sora_set_collapsed_font_val').textContent = s.collapsedFontSize + ' px';
+    $id('sora_set_collapsed_divider').checked = !!s.collapsedDivider;
+    $id('sora_set_collapsed_icons').checked = !!s.collapsedIcons;
     $id('sora_set_art').value = s.artTheme;
     $id('sora_set_flowers').checked = !!s.flowers;
     $id('sora_set_adaptive').checked = !!s.adaptiveDecor;
